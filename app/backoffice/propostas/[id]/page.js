@@ -5,8 +5,8 @@ import Badge from '@/components/Badge';
 import LinkInquilino from '@/components/LinkInquilino';
 import { exigirEquipe } from '@/lib/auth';
 import { baseUrl } from '@/lib/url';
-import { brl, dataHoraBR, STATUS_PROPOSTA, TIPOS_DOC, taxaMensal, comissaoMensal } from '@/lib/util';
-import { decidirProposta, mudarStatusProposta } from '../../actions';
+import { brl, dataBR, dataHoraBR, STATUS_PROPOSTA, STATUS_COBRANCA, TIPOS_DOC, taxaMensal, comissaoMensal } from '@/lib/util';
+import { decidirProposta, mudarStatusProposta, consultarCreditoProposta } from '../../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,9 +22,10 @@ function Regra({ ok, texto }) {
 export default async function AnaliseProposta({ params }) {
   const { id } = await params;
   const { supabase, perfil } = await exigirEquipe();
-  const [{ data: p }, { data: docs }] = await Promise.all([
-    supabase.from('propostas').select('*, imobiliaria:imobiliarias(razao_social,cidade,telefone,email)').eq('id', id).maybeSingle(),
+  const [{ data: p }, { data: docs }, { data: cobrancas }] = await Promise.all([
+    supabase.from('propostas').select('*, imobiliaria:imobiliarias(razao_social,cidade,telefone,email,asaas_wallet_id)').eq('id', id).maybeSingle(),
     supabase.from('documentos').select('*').eq('proposta_id', id),
+    supabase.from('cobrancas').select('*').eq('proposta_id', id).order('vencimento'),
   ]);
   if (!p) notFound();
 
@@ -60,7 +61,24 @@ export default async function AnaliseProposta({ params }) {
             <h2>Regras automáticas</h2>
             <Regra ok={a.renda_ok} texto={`Renda ≥ ${a.regra_renda ?? '—'}× o valor locatício`} />
             <Regra ok={a.valor_ok} texto={`Valor locatício até ${brl(a.regra_valor)}`} />
-            <p className="aviso info">Consulta a bureau de crédito (score, restrições) ainda não integrada: confira manualmente.</p>
+            {p.credito?.erro ? (
+              <p className="aviso bad">Consulta de crédito: {p.credito.erro}</p>
+            ) : p.credito ? (
+              <div className="aviso info" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <b>Consulta de crédito ({p.credito.consulta}) · {dataHoraBR(p.credito_consultado_em)}</b>
+                <span>Score: {p.credito.score ?? 'não identificado'}{p.credito.mensagem ? ` · ${p.credito.mensagem}` : ''}</span>
+                <details>
+                  <summary style={{ cursor: 'pointer' }}>Ver retorno completo</summary>
+                  <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12, maxHeight: 280, overflow: 'auto' }}>{JSON.stringify(p.credito.retorno, null, 2)}</pre>
+                </details>
+              </div>
+            ) : (
+              <p className="aviso warn">Crédito ainda não consultado.</p>
+            )}
+            <form action={consultarCreditoProposta}>
+              <input type="hidden" name="id" value={p.id} />
+              <button className="btn sec" style={{ width: '100%' }}>{p.credito ? 'Consultar crédito de novo' : 'Consultar crédito (score e restrições)'}</button>
+            </form>
           </section>
 
           <section className="card">
@@ -86,6 +104,33 @@ export default async function AnaliseProposta({ params }) {
                   {d.url ? <a href={d.url} target="_blank" rel="noopener noreferrer">Abrir</a> : <span>—</span>}
                 </div>
               ))
+            )}
+          </section>
+
+          <section className="card">
+            <h2>Assinatura e cobranças</h2>
+            <div className="linha"><span>Termo</span><span>{p.assinado_em ? `Assinado em ${dataHoraBR(p.assinado_em)}` : p.link_assinatura ? 'Enviado, aguardando assinatura' : 'Ainda não enviado'}</span></div>
+            <div className="linha"><span>Split da comissão</span><span>{p.imobiliaria?.asaas_wallet_id ? 'Automático (carteira Asaas cadastrada)' : 'Sem carteira — repasse manual'}</span></div>
+            {(cobrancas || []).length === 0 ? (
+              <p className="sub" style={{ marginTop: 0 }}>Nenhuma cobrança gerada ainda.</p>
+            ) : (
+              <div className="tabela">
+                <table>
+                  <thead><tr><th>Vencimento</th><th>Valor</th><th>Comissão</th><th>Forma</th><th>Situação</th><th></th></tr></thead>
+                  <tbody>
+                    {cobrancas.map((c) => (
+                      <tr key={c.id}>
+                        <td>{dataBR(c.vencimento)}</td>
+                        <td>{brl(c.valor)}</td>
+                        <td>{brl(c.comissao)}</td>
+                        <td>{c.forma || '—'}</td>
+                        <td><Badge valor={c.status} mapa={STATUS_COBRANCA} /></td>
+                        <td>{c.link && <a href={c.link} target="_blank" rel="noopener noreferrer">Fatura</a>}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
           </section>
         </div>
@@ -116,7 +161,7 @@ export default async function AnaliseProposta({ params }) {
           {p.status === 'aceita' && (
             <form action={mudarStatusProposta} className="card">
               <h2>Ativar garantia</h2>
-              <p className="sub" style={{ marginTop: 0 }}>Inquilino aceitou em {dataHoraBR(p.aceite_em)}. Ative depois de confirmar o pagamento da primeira parcela.</p>
+              <p className="sub" style={{ marginTop: 0 }}>Inquilino aceitou em {dataHoraBR(p.aceite_em)}. Com o Asaas ligado, a ativação é automática quando a primeira parcela é paga. Use o botão só para pagamentos recebidos por fora.</p>
               <input type="hidden" name="id" value={p.id} />
               <button className="btn" name="status" value="ativa">Pagamento confirmado — ativar</button>
             </form>

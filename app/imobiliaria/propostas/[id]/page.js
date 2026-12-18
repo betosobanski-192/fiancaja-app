@@ -4,7 +4,7 @@ import Shell from '@/components/Shell';
 import Badge from '@/components/Badge';
 import { exigirImobiliaria } from '@/lib/auth';
 import { baseUrl } from '@/lib/url';
-import { brl, dataBR, dataHoraBR, STATUS_PROPOSTA, ETAPAS_SINISTRO, taxaMensal, comissaoMensal } from '@/lib/util';
+import { brl, dataBR, dataHoraBR, STATUS_PROPOSTA, ETAPAS_SINISTRO, STATUS_COBRANCA, taxaMensal, comissaoMensal } from '@/lib/util';
 import LinkInquilino from '@/components/LinkInquilino';
 import FormSinistro from './FormSinistro';
 
@@ -14,9 +14,10 @@ export default async function DetalheProposta({ params, searchParams }) {
   const { id } = await params;
   const { nova } = await searchParams;
   const { supabase, perfil } = await exigirImobiliaria();
-  const [{ data: p }, { data: sinistros }] = await Promise.all([
+  const [{ data: p }, { data: sinistros }, { data: cobrancas }] = await Promise.all([
     supabase.from('propostas').select('*').eq('id', id).maybeSingle(),
     supabase.from('sinistros').select('*').eq('proposta_id', id).order('created_at', { ascending: false }),
+    supabase.from('cobrancas').select('id,vencimento,valor,comissao,status').eq('proposta_id', id).order('vencimento'),
   ]);
   if (!p) notFound();
   const link = `${await baseUrl()}/p/${p.token}`;
@@ -52,6 +53,17 @@ export default async function DetalheProposta({ params, searchParams }) {
             <div className="linha"><span>Proprietário</span><span>{p.proprietario_nome || '—'}</span></div>
             <div className="linha"><span>Aluguel + condomínio + IPTU</span><span>{brl(p.valor_total)}</span></div>
           </section>
+          {(cobrancas || []).length > 0 && (
+            <section className="card">
+              <h2>Pagamentos do inquilino</h2>
+              {cobrancas.map((c) => (
+                <div key={c.id} className="linha">
+                  <span>Venc. {dataBR(c.vencimento)} · {brl(c.valor)} · sua comissão {brl(c.comissao)}</span>
+                  <Badge valor={c.status} mapa={STATUS_COBRANCA} />
+                </div>
+              ))}
+            </section>
+          )}
           {['ativa', 'aceita'].includes(p.status) && (
             <section className="card">
               <h2>Inadimplência</h2>
@@ -91,7 +103,7 @@ export default async function DetalheProposta({ params, searchParams }) {
             <p className="aviso warn">A análise pediu um corresponsável. Fale com a equipe FiançaJá para incluir os dados dele.</p>
           )}
           {p.status === 'aceita' && (
-            <p className="aviso info">O inquilino aceitou em {dataBR(p.aceite_em)}. A garantia é ativada assim que o pagamento for confirmado.</p>
+            <p className="aviso info">O inquilino aceitou em {dataBR(p.aceite_em)}.{p.assinado_em ? ' Termo assinado.' : ''} A garantia é ativada assim que a primeira parcela for paga.</p>
           )}
           {p.status === 'ativa' && <p className="aviso ok">Garantia ativa desde {dataBR(p.ativada_em)}.</p>}
           <Link href="/imobiliaria/propostas">← Voltar</Link>

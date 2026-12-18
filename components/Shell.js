@@ -10,6 +10,7 @@ const MENUS = {
   equipe: [
     ['/backoffice', 'Fila de análise'],
     ['/backoffice/propostas', 'Todas as propostas'],
+    ['/backoffice/financeiro', 'Financeiro'],
     ['/backoffice/sinistros', 'Sinistros e cobrança'],
     ['/backoffice/imobiliarias', 'Imobiliárias'],
     ['/backoffice/regras', 'Regras e taxas'],

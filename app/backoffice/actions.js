@@ -2,6 +2,8 @@
 import { revalidatePath } from 'next/cache';
 import { exigirEquipe } from '@/lib/auth';
 import { numero, ORDEM_ETAPAS } from '@/lib/util';
+import { creditoAtivo, consultarCredito } from '@/lib/integracoes/credito';
+import { asaasAtivo, cancelarAssinatura } from '@/lib/integracoes/asaas';
 
 const DECISOES = ['aprovada', 'corresponsavel', 'reprovada'];
 
@@ -29,6 +31,14 @@ export async function mudarStatusProposta(f) {
   const status = String(f.get('status'));
   const permitidos = { ativa: { ativada_em: new Date().toISOString() }, encerrada: {}, cancelada: {}, em_analise: {} };
   if (!(status in permitidos)) return;
+  if (['encerrada', 'cancelada'].includes(status) && asaasAtivo()) {
+    const { data: p } = await supabase.from('propostas').select('asaas_subscription_id').eq('id', id).single();
+    try {
+      await cancelarAssinatura(p?.asaas_subscription_id);
+    } catch (e) {
+      console.error('[cancelar assinatura]', e.message);
+    }
+  }
   await supabase.from('propostas').update({ status, ...permitidos[status] }).eq('id', id);
   revalidatePath(`/backoffice/propostas/${id}`);
   revalidatePath('/backoffice');
@@ -70,4 +80,33 @@ export async function salvarRegras(_estado, f) {
   if (error) return { erro: 'Não foi possível salvar.' };
   revalidatePath('/backoffice/regras');
   return { ok: 'Regras salvas. Valem para as próximas propostas.' };
+}
+
+export async function consultarCreditoProposta(f) {
+  const { supabase } = await exigirEquipe();
+  const id = String(f.get('id'));
+  const { data: p } = await supabase.from('propostas').select('inquilino_doc,tipo_pessoa').eq('id', id).single();
+  if (!p) return;
+  let credito;
+  if (!creditoAtivo()) {
+    credito = { erro: 'Consulta de crédito ainda não configurada (falta o token da Direct Data).' };
+  } else {
+    try {
+      credito = await consultarCredito({ doc: p.inquilino_doc, tipo: p.tipo_pessoa });
+    } catch (e) {
+      credito = { erro: e.message };
+    }
+  }
+  await supabase
+    .from('propostas')
+    .update({ credito, credito_consultado_em: new Date().toISOString() })
+    .eq('id', id);
+  revalidatePath(`/backoffice/propostas/${id}`);
+}
+
+export async function salvarWallet(f) {
+  const { supabase } = await exigirEquipe();
+  const wallet = String(f.get('wallet') || '').trim() || null;
+  await supabase.from('imobiliarias').update({ asaas_wallet_id: wallet }).eq('id', String(f.get('id')));
+  revalidatePath('/backoffice/imobiliarias');
 }

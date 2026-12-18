@@ -2,7 +2,7 @@ import Shell from '@/components/Shell';
 import Badge from '@/components/Badge';
 import { exigirEquipe } from '@/lib/auth';
 import { dataBR, STATUS_IMOB } from '@/lib/util';
-import { statusImobiliaria } from '../actions';
+import { statusImobiliaria, salvarWallet } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,7 +20,7 @@ export default async function Imobiliarias() {
         {lista.length === 0 ? <p className="vazio">Nenhuma imobiliária cadastrada ainda.</p> : (
           <div className="tabela">
             <table>
-              <thead><tr><th>Imobiliária</th><th>CNPJ / CRECI</th><th>Contato</th><th>Cidade</th><th>Desde</th><th>Situação</th><th></th></tr></thead>
+              <thead><tr><th>Imobiliária</th><th>CNPJ / CRECI</th><th>Contato</th><th>Cidade</th><th>Desde</th><th>Carteira Asaas (split)</th><th>Situação</th><th></th></tr></thead>
               <tbody>
                 {lista.map((i) => (
                   <tr key={i.id}>
@@ -29,6 +29,13 @@ export default async function Imobiliarias() {
                     <td>{i.responsavel || '—'}<br /><small style={{ color: 'var(--mut)' }}>{i.email} · {i.telefone || ''}</small></td>
                     <td>{i.cidade}{i.uf ? `/${i.uf}` : ''}</td>
                     <td>{dataBR(i.created_at)}</td>
+                    <td>
+                      <form action={salvarWallet} style={{ display: 'flex', gap: 6, minWidth: 220 }}>
+                        <input type="hidden" name="id" value={i.id} />
+                        <input name="wallet" defaultValue={i.asaas_wallet_id || ''} placeholder="walletId" aria-label="walletId Asaas" style={{ padding: '6px 10px', fontSize: 14 }} />
+                        <button className="btn sec" style={{ minHeight: 36, padding: '6px 10px' }}>Salvar</button>
+                      </form>
+                    </td>
                     <td><Badge valor={i.status} mapa={STATUS_IMOB} /></td>
                     <td>
                       <form action={statusImobiliaria} style={{ display: 'flex', gap: 6 }}>

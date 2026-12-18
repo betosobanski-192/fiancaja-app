@@ -19,6 +19,7 @@ export default function JornadaInquilino({ token }) {
   const [enviando, setEnviando] = useState('');
   const [aceite, setAceite] = useState(false);
   const [carregado, setCarregado] = useState(false);
+  const [links, setLinks] = useState({});
 
   const carregar = useCallback(async () => {
     const { data, error } = await createClient().rpc('proposta_por_token', { t: token });
@@ -33,8 +34,12 @@ export default function JornadaInquilino({ token }) {
 
   useEffect(() => {
     carregar().then((d) => {
-      if (d && ['aceita', 'ativa'].includes(d.status)) setPasso(3);
+      if (d && ['aceita', 'ativa'].includes(d.status)) {
+        setPasso(3);
+        if (d.status === 'aceita' && !d.link_pagamento) finalizar();
+      }
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [carregar]);
 
   async function enviar(tipo, arquivo) {
@@ -62,8 +67,24 @@ export default function JornadaInquilino({ token }) {
     const { error } = await createClient().rpc('aceitar_proposta', { t: token });
     setEnviando('');
     if (error) return setErro(error.message || 'Não foi possível registrar o aceite.');
-    await carregar();
     setPasso(3);
+    await finalizar();
+  }
+
+  async function finalizar() {
+    setEnviando('finalizar');
+    try {
+      const r = await fetch('/api/inquilino/finalizar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token }),
+      });
+      if (r.ok) setLinks(await r.json());
+    } catch {
+      // segue com os links já gravados
+    }
+    setEnviando('');
+    await carregar();
   }
 
   const enviados = p?.documentos || [];
@@ -196,8 +217,28 @@ export default function JornadaInquilino({ token }) {
                 <p className="sub" style={{ marginTop: 0 }}>
                   {p.status === 'ativa'
                     ? 'Sua garantia está ativa. A imobiliária já pode seguir com o contrato de locação.'
-                    : `Recebemos seu aceite${p.aceite_em ? ` em ${dataHoraBR(p.aceite_em)}` : ''}. A equipe FiançaJá vai enviar a cobrança da primeira parcela e, após o pagamento, a garantia é ativada.`}
+                    : `Recebemos seu aceite${p.aceite_em ? ` em ${dataHoraBR(p.aceite_em)}` : ''}. Falta pouco: assine o termo e pague a primeira parcela para ativar a garantia.`}
                 </p>
+                {p.status === 'aceita' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10, width: '100%' }}>
+                    {enviando === 'finalizar' && <p className="sub">Preparando assinatura e pagamento…</p>}
+                    {(links.link_assinatura || p.link_assinatura) && !p.assinado_em && (
+                      <a className="btn" href={links.link_assinatura || p.link_assinatura} target="_blank" rel="noopener noreferrer">1. Assinar o termo</a>
+                    )}
+                    {p.assinado_em && <p className="aviso ok">Termo assinado ✓</p>}
+                    {(links.link_adesao || p.link_adesao) && (
+                      <a className="btn sec" href={links.link_adesao || p.link_adesao} target="_blank" rel="noopener noreferrer">Pagar taxa de adesão</a>
+                    )}
+                    {(links.link_pagamento || p.link_pagamento) ? (
+                      <a className="btn" href={links.link_pagamento || p.link_pagamento} target="_blank" rel="noopener noreferrer">
+                        {(links.link_assinatura || p.link_assinatura) ? '2. ' : ''}Pagar primeira parcela ({brl(p.taxa_mensal)})
+                      </a>
+                    ) : (
+                      enviando !== 'finalizar' && <p className="aviso info">A equipe FiançaJá vai enviar o link de pagamento para você.</p>
+                    )}
+                    <p className="sub" style={{ fontSize: 13 }}>Pagamento por PIX, boleto ou cartão. A garantia é ativada automaticamente após a confirmação.</p>
+                  </div>
+                )}
               </section>
             )}
           </>
