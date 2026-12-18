@@ -6,7 +6,7 @@ import LinkInquilino from '@/components/LinkInquilino';
 import { exigirEquipe } from '@/lib/auth';
 import { baseUrl } from '@/lib/url';
 import { brl, dataBR, dataHoraBR, STATUS_PROPOSTA, STATUS_COBRANCA, TIPOS_DOC, taxaMensal, comissaoMensal } from '@/lib/util';
-import { decidirProposta, mudarStatusProposta, consultarCreditoProposta } from '../../actions';
+import { aprovarProposta, pedirCorresponsavel, reprovarProposta, mudarStatusProposta, consultarCreditoProposta } from '../../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -137,16 +137,16 @@ export default async function AnaliseProposta({ params }) {
 
         <aside className="sm" style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
           {['em_analise', 'corresponsavel', 'aprovada', 'reprovada'].includes(p.status) && (
-            <form action={decidirProposta} className="card">
+            <form action={aprovarProposta} className="card">
               <h2>Decisão</h2>
               <input type="hidden" name="id" value={p.id} />
               <label>
                 Parecer (fica no histórico e é visto pela imobiliária)
                 <textarea name="parecer" defaultValue={p.parecer || ''} />
               </label>
-              <button className="btn" name="decisao" value="aprovada">Aprovar</button>
-              <button className="btn alerta" name="decisao" value="corresponsavel">Pedir corresponsável</button>
-              <button className="btn perigo" name="decisao" value="reprovada">Reprovar</button>
+              <button type="submit" className="btn">Aprovar</button>
+              <button type="submit" className="btn alerta" formAction={pedirCorresponsavel}>Pedir corresponsável</button>
+              <button type="submit" className="btn perigo" formAction={reprovarProposta}>Reprovar</button>
               {p.analisado_em && <p className="sub" style={{ fontSize: 13 }}>Última decisão em {dataHoraBR(p.analisado_em)}</p>}
             </form>
           )}
@@ -163,7 +163,8 @@ export default async function AnaliseProposta({ params }) {
               <h2>Ativar garantia</h2>
               <p className="sub" style={{ marginTop: 0 }}>Inquilino aceitou em {dataHoraBR(p.aceite_em)}. Com o Asaas ligado, a ativação é automática quando a primeira parcela é paga. Use o botão só para pagamentos recebidos por fora.</p>
               <input type="hidden" name="id" value={p.id} />
-              <button className="btn" name="status" value="ativa">Pagamento confirmado — ativar</button>
+              <input type="hidden" name="status" value="ativa" />
+              <button type="submit" className="btn">Pagamento confirmado — ativar</button>
             </form>
           )}
 
@@ -172,14 +173,16 @@ export default async function AnaliseProposta({ params }) {
               <h2>Garantia ativa</h2>
               <p className="sub" style={{ marginTop: 0 }}>Desde {dataHoraBR(p.ativada_em)}.</p>
               <input type="hidden" name="id" value={p.id} />
-              <button className="btn sec" name="status" value="encerrada">Encerrar (entrega de chaves)</button>
+              <input type="hidden" name="status" value="encerrada" />
+              <button type="submit" className="btn sec">Encerrar (entrega de chaves)</button>
             </form>
           )}
 
           {!['ativa', 'encerrada', 'cancelada'].includes(p.status) && (
             <form action={mudarStatusProposta}>
               <input type="hidden" name="id" value={p.id} />
-              <button className="btn sec" name="status" value="cancelada" style={{ width: '100%' }}>Cancelar proposta</button>
+              <input type="hidden" name="status" value="cancelada" />
+              <button type="submit" className="btn sec" style={{ width: '100%' }}>Cancelar proposta</button>
             </form>
           )}
           <Link href="/backoffice">← Voltar à fila</Link>

@@ -38,10 +38,14 @@ export default async function Imobiliarias() {
                     </td>
                     <td><Badge valor={i.status} mapa={STATUS_IMOB} /></td>
                     <td>
-                      <form action={statusImobiliaria} style={{ display: 'flex', gap: 6 }}>
+                      <form action={statusImobiliaria}>
                         <input type="hidden" name="id" value={i.id} />
-                        {i.status !== 'ativa' && <button className="btn" name="status" value="ativa" style={{ minHeight: 36, padding: '6px 12px' }}>Aprovar</button>}
-                        {i.status === 'ativa' && <button className="btn perigo" name="status" value="bloqueada" style={{ minHeight: 36, padding: '6px 12px' }}>Bloquear</button>}
+                        <input type="hidden" name="status" value={i.status === 'ativa' ? 'bloqueada' : 'ativa'} />
+                        {i.status === 'ativa' ? (
+                          <button type="submit" className="btn perigo" style={{ minHeight: 36, padding: '6px 12px' }}>Bloquear</button>
+                        ) : (
+                          <button type="submit" className="btn" style={{ minHeight: 36, padding: '6px 12px' }}>Aprovar</button>
+                        )}
                       </form>
                     </td>
                   </tr>

@@ -7,12 +7,21 @@ import { asaasAtivo, cancelarAssinatura } from '@/lib/integracoes/asaas';
 
 const DECISOES = ['aprovada', 'corresponsavel', 'reprovada'];
 
-export async function decidirProposta(f) {
+export async function aprovarProposta(f) {
+  return decidir(f, 'aprovada');
+}
+export async function pedirCorresponsavel(f) {
+  return decidir(f, 'corresponsavel');
+}
+export async function reprovarProposta(f) {
+  return decidir(f, 'reprovada');
+}
+
+async function decidir(f, status) {
   const { supabase, user } = await exigirEquipe();
   const id = String(f.get('id'));
-  const status = String(f.get('decisao'));
   if (!DECISOES.includes(status)) return;
-  await supabase
+  const { error } = await supabase
     .from('propostas')
     .update({
       status,
@@ -21,6 +30,7 @@ export async function decidirProposta(f) {
       analisado_em: new Date().toISOString(),
     })
     .eq('id', id);
+  if (error) console.error('[decidir]', error.message);
   revalidatePath(`/backoffice/propostas/${id}`);
   revalidatePath('/backoffice');
 }
@@ -58,8 +68,10 @@ export async function statusImobiliaria(f) {
   const { supabase } = await exigirEquipe();
   const status = String(f.get('status'));
   if (!['ativa', 'bloqueada', 'pendente'].includes(status)) return;
-  await supabase.from('imobiliarias').update({ status }).eq('id', String(f.get('id')));
+  const { error } = await supabase.from('imobiliarias').update({ status }).eq('id', String(f.get('id')));
+  if (error) console.error('[status imobiliaria]', error.message);
   revalidatePath('/backoffice/imobiliarias');
+  revalidatePath('/backoffice');
 }
 
 export async function salvarRegras(_estado, f) {
